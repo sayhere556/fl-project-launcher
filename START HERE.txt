@@ -1,0 +1,88 @@
+FL PROJECT LAUNCHER  /  Windows
+================================
+
+1. Extract the entire ZIP. Use Python 3.10+ with Tcl/Tk and pythonw.exe.
+   Standard Windows Python is available at https://www.python.org/downloads/windows/
+   No pip packages or PowerShell required.
+2. Double-click Run Tests.cmd to run the included tests on temporary fixtures.
+   The Windows-only test writes and reopens four temporary .lnk files.
+3. Double-click Install Shortcuts.cmd. It copies the launcher and icons into
+   %LOCALAPPDATA%\FL Project Launcher and adds four .lnk files to your Desktop.
+   You can move the extracted folder afterward. Re-run installation to update.
+   To uninstall, remove the four shortcuts and that LocalAppData folder.
+
+To skip installation, run the individual .cmd files from the extracted folder.
+Project Menu.cmd opens the mode selector. Close a picker or press Esc to cancel.
+
+SHORTCUTS
+
+FL - Solo Beat   Starts a beat from Templates\year-month-date.
+FL - Collab      Uses the newest loop or opens the collaborator picker.
+FL - Vocals      Pick artists. Imports the newest instrumental if present.
+                 Picking only yourself uses Self Prod only when the imported
+                 beat credits only you. No beat leaves off producer credits.
+FL - Self Prod   Uses your own vocal template and "vox demo self prod".
+                 A queued instrumental must credit only you.
+
+The default root is C:\Production. Keep your existing folders:
+  Projects\
+  Templates\year-month-date\
+  Templates\year-month-date-lab\
+  Templates\year-month-date-rec\
+  Templates\year-month-date-ARTIST\     optional, preferred for vocals
+  Loops\                              Collab intake
+  Instrumentals\                      Vocals and Self Prod intake
+  Config\Collaborators.txt             optional, one name per line
+  Config\RecordingClients.txt          optional, one name per line
+
+Put the main .flp in each template. Matching the template folder name is
+recommended. A single unambiguous FLP also works. Copies get new folder and
+file names. FLP contents are copied byte-for-byte. Windows must associate .flp
+files with FL Studio. For another root or alias, edit DEFAULT_ROOT and
+DEFAULT_PRODUCER near the top of project.py, then rerun Install Shortcuts.cmd.
+
+IMPORT BEHAVIOR
+
+Automatic imports MOVE the newest supported file by modification time from
+the top of the relevant intake folder, including when using a Desktop shortcut.
+The launcher verifies the audio copy and publishes the project before removing
+the source. Keep unrelated audio outside those folders. If a file fails to
+parse, the project stops. Use --skip-import to bypass the queue or --keep-source
+to leave the original. An explicit --audio path always copies.
+Supported extensions: wav, mp3, aif, aiff, flac and m4a.
+
+Project examples
+  2027-01-01 adF22vfk prod demo
+  2027-01-01 adF22vfk V5 prod demo + guest
+  2027-01-01 adF22vfk vox Client prod demo + guest
+  2027-01-01 adF22vfk vox demo self prod
+
+Imports preserve the source date, ID/title, version, credits and musical
+metadata. A loop needs a key and BPM. Use signed cents after the key.
+  2027-01-01 adF22vfk VX E Major -50c 155 BPM prod guest.wav
+  2027-01-01 adF22vfk 155 BPM E Major prod demo + guest.wav
+  2027-01-01 guest - adF22vfk 155 E Major.wav
+New projects omit musical metadata. No pitch, BPM or audio processing occurs.
+For old filenames without + separators, spaces separate producer aliases.
+Use + or commas in the picker to separate people. Spaces within a name work.
+
+New IDs are eight mixed-case letters/digits. Collab reuses a valid loop ID.
+A loop that credits you keeps its original date and advances to the next
+numeric version, starting at V2 and considering versions in Projects. VX is
+an alternate label, ignored in numeric comparisons. Use --version VX to
+override. External loops start a new beat dated today. Vox makes a fresh ID
+and omits producer credits when no beat is queued. Self Prod explicitly
+credits you in both roles. Duplicate project names are refused.
+
+COMMAND LINE (from the extracted directory)
+  py -3 project.py solo --dry-run
+  py -3 project.py lab --dry-run
+  py -3 project.py lab --skip-import --artist "A + B" --no-launch
+  py -3 project.py vox --artist demo --keep-source
+  py -3 project.py self --skip-import
+  py -3 project.py solo --date 2027-01-01 --id adF22vfk --version V25
+  py -3 project.py --help
+
+Manual versions create a fresh template using the supplied ID and date.
+They do not clone earlier project contents. --dry-run validates the template
+and previews the destination without writing files or opening FL Studio.

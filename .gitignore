@@ -1,0 +1,19 @@
+*
+!/.gitignore
+!/.gitattributes
+!/README.md
+!/START HERE.txt
+!/project.py
+!/test_project.py
+!/Collab.cmd
+!/Install Shortcuts.cmd
+!/Project Menu.cmd
+!/Run Tests.cmd
+!/Self Prod.cmd
+!/Solo Beat.cmd
+!/Vocals.cmd
+!/_launch.cmd
+!/lab.ico
+!/self.ico
+!/solo.ico
+!/vox.ico
