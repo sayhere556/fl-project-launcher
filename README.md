@@ -17,3 +17,9 @@ Create named FL Studio projects on Windows from your own templates. Choose Solo 
 Selecting only yourself with no instrumental produces `vox demo`. An instrumental credited solely to you produces `vox demo self prod`. Other producer credits are preserved. The separate Self Prod command explicitly sets both roles.
 
 See [the guide](START%20HERE.txt) for filename examples, version rules and command-line options.
+
+## Project counter
+
+New folders and FLPs use names like `2027-01-01 0001 adF22vfk prod demo`. Each new project, including a new version, takes the next number across all four modes in the same production root. Existing projects stay unchanged. Numbers expand beyond 9999.
+
+Back up `Config/ProjectCounter.sqlite3` with your projects. Losing this file resets the sequence. Deleting a project never lowers the counter. Previews and cancellations do not reserve numbers. A failed copy can leave a gap.

@@ -51,11 +51,16 @@ parse, the project stops. Use --skip-import to bypass the queue or --keep-source
 to leave the original. An explicit --audio path always copies.
 Supported extensions: wav, mp3, aif, aiff, flac and m4a.
 
+Project numbers start at 0001 before the ID and increase across all modes.
+Back up Config\ProjectCounter.sqlite3 with your library. Deleting projects
+does not free numbers. Previews and cancellations reserve nothing. A failed
+copy can leave a gap. Existing projects and imported audio keep their numbers.
+
 Project examples
-  2027-01-01 adF22vfk prod demo
-  2027-01-01 adF22vfk V5 prod demo + guest
-  2027-01-01 adF22vfk vox Client prod demo + guest
-  2027-01-01 adF22vfk vox demo self prod
+  2027-01-01 0001 adF22vfk prod demo
+  2027-01-01 0002 adF22vfk V5 prod demo + guest
+  2027-01-01 0003 adF22vfk vox Client prod demo + guest
+  2027-01-01 0004 adF22vfk vox demo self prod
 
 Imports preserve the source date, ID/title, version, credits and musical
 metadata. A loop needs a key and BPM. Use signed cents after the key.

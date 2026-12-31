@@ -14,6 +14,7 @@ import project as p
 D = "2027-01-01"
 I = "adF22vfk"
 BASE = f"{D} {I}"
+FIRST = f"{D} 0001 {I}"
 LOOP = BASE + " V25 E Major -50c 155 BPM prod guest"
 AUDIO = b"RIFF" + bytes(range(256))*4000
 
@@ -51,11 +52,11 @@ class Tests(unittest.TestCase):
 
     def test_solo(self):
         plan = self.plan("solo","--id",I,"--date",D)
-        self.assertEqual(plan.dest.name,BASE+" prod demo")
+        self.assertEqual(plan.dest.name,FIRST+" prod demo")
         self.check(plan,b"")
         self.assertTrue((self.solo/"year-month-date.flp").exists())
     def test_random_id(self):
-        self.assertRegex(self.plan("flp").dest.name,r"^\d{4}-\d\d-\d\d [a-zA-Z0-9]{8} prod demo$")
+        self.assertRegex(self.plan("flp").dest.name,r"^\d{4}-\d\d-\d\d 0001 [a-zA-Z0-9]{8} prod demo$")
     def test_collab_manual(self):
         plan = self.plan("collab","--artist","$um1 + Ben, bEn + DEMO")
         self.assertTrue(plan.dest.name.endswith(" prod demo + $um1 + Ben"))
@@ -106,7 +107,7 @@ class Tests(unittest.TestCase):
         os.utime(other,(1,1))
         src=self.audio(self.loops)
         plan=self.plan("lab","--date","2027-10-31")
-        self.assertEqual(plan.dest.name,f"2027-10-31 {I} prod demo + guest")
+        self.assertEqual(plan.dest.name,f"2027-10-31 0001 {I} prod demo + guest")
         self.check(plan,b"-lab")
         self.assertFalse(src.exists())
         self.assertTrue(other.exists())
@@ -114,19 +115,19 @@ class Tests(unittest.TestCase):
     def test_resample(self):
         self.audio(self.loops,BASE+" V5 E Major +200c 155 BPM prod demo + guest")
         (self.projects/(BASE+" V25 prod demo")).mkdir()
-        self.assertEqual(self.plan("lab").dest.name,BASE+" V26 prod demo + guest")
-        self.assertEqual(self.plan("lab","--version","VX").dest.name,BASE+" VX prod demo + guest")
+        self.assertEqual(self.plan("lab").dest.name,FIRST+" V26 prod demo + guest")
+        self.assertEqual(self.plan("lab","--version","VX").dest.name,FIRST+" VX prod demo + guest")
     def test_legacy_resample(self):
         src=self.audio(self.loops,D+" demo - "+I+" 155bpm A# min +200c")
         plan=self.plan("lab","--keep-source")
-        self.assertEqual(plan.dest.name,BASE+" V2 prod demo")
+        self.assertEqual(plan.dest.name,FIRST+" V2 prod demo")
         self.check(plan,b"-lab")
         self.assertEqual((plan.dest/"loops"/(BASE+" A# Minor +200c 155 BPM prod demo.wav")).read_bytes(),AUDIO)
         self.assertTrue(src.exists())
     def test_legacy_no_id(self):
         self.audio(self.loops,D+" musician - 155 E Major")
         plan=self.plan("lab")
-        self.assertEqual(plan.dest.name.split()[1],plan.relative.name.split()[1])
+        self.assertEqual(plan.dest.name.split()[2],plan.relative.name.split()[1])
         self.assertRegex(plan.relative.name,r"^2027-01-01 [a-zA-Z0-9]{8} E Major 155 BPM prod musician.wav$")
     def test_legacy_title(self):
         a=p.parse_audio(D+" Bumping 140 BPM E Major prod demo")
@@ -165,6 +166,23 @@ class Tests(unittest.TestCase):
         with patch.object(p,"gui_select",side_effect=p.Cancelled):
             self.assertEqual(p.main(["lab","--root",str(self.root)]),0)
         self.assertFalse(list(self.projects.iterdir()))
+    def test_counter(self):
+        a, b = self.plan("solo"), self.plan("self")
+        p.create(a, dry=True)
+        self.assertFalse((self.config/"ProjectCounter.sqlite3").exists())
+        p.create(a)
+        self.assertEqual(a.dest.name.split()[1], "0001")
+        shutil.rmtree(a.dest)
+        p.create(b)
+        self.assertEqual(b.dest.name.split()[1], "0002")
+        self.assertTrue(b.flp.exists())
+        self.assertEqual(self.plan("vox","--artist","Client").dest.name.split()[1],"0003")
+
+    def test_numbered_loop(self):
+        (self.projects/(FIRST+" V9 prod "+p.DEFAULT_PRODUCER)).mkdir()
+        self.audio(self.loops,FIRST+" E Major 155 BPM prod "+p.DEFAULT_PRODUCER)
+        self.assertIn(I+" V10 ",self.plan("lab").dest.name)
+
     def test_preview(self):
         src=self.audio(self.loops)
         self.assertIn("Preview only",p.create(self.plan("lab"),dry=True))
@@ -239,7 +257,7 @@ class Tests(unittest.TestCase):
         for mode in ["solo","lab","vox","self"]:
             artist = ["--artist","Duo"] if mode in ("lab","vox") else []
             result=self.plan(mode,*artist,"--date",D,"--id",I,"--version","v25")
-            self.assertTrue(result.dest.name.startswith(BASE+" V25 "))
+            self.assertTrue(result.dest.name.startswith(FIRST+" V25 "))
     def test_all_gui_routes(self):
         for mode in p.MODES:
             callbacks=[mode]+([("Guest",)] if mode in ("vox","lab") else [])

@@ -10,6 +10,8 @@ from pathlib import Path
 import re
 import secrets
 import shutil
+import sqlite3
+from contextlib import closing
 import stat
 import string
 import subprocess
@@ -163,7 +165,7 @@ def next_version(projects, day, ident, incoming):
     n = max(1, number(incoming))
     pat = re.compile(rf"{day} (?:.+? - )?{re.escape(ident)}(?: (V\d+))?(?: |$)", re.I)
     for folder in projects.iterdir():
-        m = pat.match(folder.name)
+        m = pat.match(unnumbered(folder.name))
         if m and folder.is_dir():
             n = max(n, number(m[1]))
     return f"V{n+1}"
@@ -199,6 +201,40 @@ def intake(args, inbox):
     if source and (linked(source) or not source.is_file() or source.suffix.lower() not in EXT):
         raise ValueError(f"Expected a regular supported audio file: {source}")
     return source
+
+def unnumbered(name):
+    return re.sub(r"^(\d{4}-\d{2}-\d{2}) [0-9]{4,} (?=[A-Za-z0-9]{8} )", r"\1 ", name)
+
+
+def numbered_destination(projects, name, reserve=False):
+    """Preview without writing. Serialize reservations across launcher processes."""
+    db = projects.parent / "Config" / "ProjectCounter.sqlite3"
+
+    def destination(number):
+        day, rest = name.split(" ", 1)
+        leaf = f"{day} {number:04d} {rest}"
+        check_leaf(leaf + ".flp")
+        if any(same(unnumbered(p.name), name) for p in projects.iterdir()):
+            raise FileExistsError(f"Project already exists: {name}")
+        return projects / leaf
+
+    if not reserve and not db.exists():
+        return destination(1)
+    if reserve:
+        db.parent.mkdir(exist_ok=True)
+    uri = db.as_uri() + ("?mode=rwc" if reserve else "?mode=ro")
+    with closing(sqlite3.connect(uri, uri=True, timeout=15)) as conn:
+        if reserve:
+            conn.execute("BEGIN IMMEDIATE")
+            conn.execute("CREATE TABLE IF NOT EXISTS counter (id INTEGER PRIMARY KEY CHECK(id=1), last INTEGER NOT NULL CHECK(last>0))")
+        row = conn.execute("SELECT last FROM counter WHERE id=1").fetchone()
+        number = row[0] + 1 if row else 1
+        dest = destination(number)
+        if reserve:
+            conn.execute("INSERT OR REPLACE INTO counter VALUES (1, ?)", (number,))
+            conn.commit()
+        return dest
+
 
 @dataclass
 class Plan:
@@ -251,8 +287,9 @@ def make_plan(args, pick):
             template = templates / (TOKEN + "-lab")
             if parsed:
                 prods = unique((alias, *parsed.prods, *people))
-                if not ident and ID.fullmatch(parsed.ident):
-                    ident = parsed.ident
+                loop_id = re.sub(r"^[0-9]{4,} (?=[A-Za-z0-9]{8}$)", "", parsed.ident)
+                if not ident and ID.fullmatch(loop_id):
+                    ident = loop_id
                 if any(same(n, alias) for n in parsed.prods):
                     day = args.date or parsed.day
                     ident = ident or new_id(projects)
@@ -282,10 +319,7 @@ def make_plan(args, pick):
             template = next((dirs[n] for a in vox if (n := f"{TOKEN}-{a}".casefold()) in dirs),
                             templates / (TOKEN + "-rec"))
     name = Name(day, ident or new_id(projects), ver, "", vox, prods, selfprod).render()
-    check_leaf(name + ".flp")
-    dest = projects / name
-    if any(same(p.name,name) for p in projects.iterdir()):
-        raise FileExistsError(f"Project already exists: {dest}")
+    dest = numbered_destination(projects, name)
     consume = bool(source and not args.audio and not args.keep_source)
     if consume and any(source.resolve().is_relative_to(x.resolve()) for x in (projects,templates)):
         consume = False
@@ -342,6 +376,10 @@ def create(plan, dry=False):
     mapped = layout(plan)
     if dry:
         return plan.summary() + "\nPreview only. Nothing changed."
+    reserved = numbered_destination(plan.dest.parent, unnumbered(plan.dest.name), reserve=True)
+    if reserved != plan.dest:
+        plan.dest = reserved
+        mapped = layout(plan)
     stage = Path(tempfile.mkdtemp(prefix=".fl-stage-", dir=plan.dest.parent))
     published = False
     try:
