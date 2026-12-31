@@ -2,9 +2,32 @@
 
 Create named FL Studio projects on Windows from your own templates. Choose Solo Beat, Collab, Vocals or Self Prod. The launcher copies the template, renames the project folder and FLP, and opens it in FL Studio.
 
-**Automatic imports move audio.** Collab takes the newest supported loop. Vocals and Self Prod take the newest instrumental. Use dedicated intake folders. The launcher verifies the copy before removing the original. Use `--keep-source` to keep both copies.
+## Windows app
 
-## First run
+Download **FL-Project-Launcher.exe** from the latest GitHub release for 64-bit Windows. No Python installation is required. The executable is unsigned. You need FL Studio configured to open FLP files.
+
+1. Save the EXE somewhere permanent. Open it, enter your producer name, and select your production folder. Save settings to create missing folders.
+2. Choose **Open templates**. Copy your own FL Studio project into each template folder you need. Put one main FLP in each, preferably named after its folder.
+
+| Folder under Templates | Used for |
+| --- | --- |
+| year-month-date | Solo Beat |
+| year-month-date-lab | Collab |
+| year-month-date-rec | Vocals and Self Prod fallback |
+| year-month-date-ARTIST | Optional artist-specific recording template |
+
+3. Use **Open artist lists and counter** to edit Collaborators.txt and RecordingClients.txt, one name per line. These lists are optional.
+4. Choose a project mode. To open one directly, add `solo`, `lab`, `vox` or `self` after the quoted EXE path in a Windows shortcut. Use `--settings` to open settings.
+
+**Automatic imports** use the newest supported file in Loops for Collab or Instrumentals for recording. The EXE keeps originals by default. Uncheck **Keep original audio after import** to remove the source after a verified copy. Use dedicated intake folders. The source scripts move imports by default unless given `--keep-source`.
+
+Settings are stored per user in `%LOCALAPPDATA%\FL Project Launcher\settings.json`. When upgrading, select your existing production folder and alias. Old script shortcuts still run the old code, so repoint them to the EXE. No personal projects, templates or settings are bundled.
+
+## Optional source workflow
+
+To build the EXE yourself, install Python with Tk on Windows, run `python -m pip install pyinstaller==6.22.3` in a virtual environment, then run `build.cmd`. The executable is in `dist`. Run `python -m unittest` for the full test suite.
+
+To use the original scripts directly, follow these steps.
 
 1. Install Python 3.10+ with Tk and the Windows Python launcher. Associate FLP files with FL Studio.
 2. Run **Run Tests.cmd** before customizing. The tests use temporary projects and the example alias.
