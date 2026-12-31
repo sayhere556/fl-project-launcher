@@ -169,7 +169,7 @@ class Tests(unittest.TestCase):
     def test_counter(self):
         a, b = self.plan("solo"), self.plan("self")
         p.create(a, dry=True)
-        self.assertFalse((self.config/"ProjectCounter.sqlite3").exists())
+        self.assertFalse((self.config/"ProjectCounter.txt").exists())
         p.create(a)
         self.assertEqual(a.dest.name.split()[1], "0001")
         shutil.rmtree(a.dest)
@@ -182,6 +182,36 @@ class Tests(unittest.TestCase):
         (self.projects/(FIRST+" V9 prod "+p.DEFAULT_PRODUCER)).mkdir()
         self.audio(self.loops,FIRST+" E Major 155 BPM prod "+p.DEFAULT_PRODUCER)
         self.assertIn(I+" V10 ",self.plan("lab").dest.name)
+
+    def test_upgrade_counter(self):
+        import sqlite3
+        from contextlib import closing
+        legacy = self.config/"ProjectCounter.sqlite3"
+        with closing(sqlite3.connect(legacy)) as db:
+            db.execute("CREATE TABLE counter (id INTEGER PRIMARY KEY, last INTEGER)")
+            db.execute("INSERT INTO counter VALUES (1, 41)")
+            db.commit()
+        original = legacy.read_bytes()
+        path = self.config/"ProjectCounter.txt"
+        plan = self.plan("solo")
+        p.create(plan, dry=True)
+        self.assertFalse(path.exists())
+        p.create(plan)
+        self.assertEqual(path.read_text().strip(), "0042")
+        self.assertEqual(legacy.read_bytes(), original)
+        path.write_text("0099")
+        self.assertEqual(self.plan("solo").dest.name.split()[1], "0100")
+
+    def test_editable_counter(self):
+        path = self.config/"ProjectCounter.txt"
+        path.write_text("0041\n", encoding="utf-8-sig")
+        plan = self.plan("solo")
+        p.create(plan)
+        self.assertEqual(plan.dest.name.split()[1], "0042")
+        self.assertEqual(path.read_text().strip(), "0042")
+        path.write_text("bad")
+        with self.assertRaises(ValueError):
+            self.plan("solo")
 
     def test_preview(self):
         src=self.audio(self.loops)

@@ -52,7 +52,12 @@ to leave the original. An explicit --audio path always copies.
 Supported extensions: wav, mp3, aif, aiff, flac and m4a.
 
 Project numbers start at 0001 before the ID and increase across all modes.
-Back up Config\ProjectCounter.sqlite3 with your library. Deleting projects
+On upgrade from v1.1.0, keep the same root and update your shortcuts.
+If no text file exists, the launcher reads the old database and continues
+numbering. The first project writes the text file. Stop using old launchers.
+Back up Config\ProjectCounter.txt. Edit it in Notepad between launches.
+It holds the LAST number used. Set 0000 for 0001 or 0041 for 0042.
+Lowering it manually can reuse numbers. Deleting projects
 does not free numbers. Previews and cancellations reserve nothing. A failed
 copy can leave a gap. Existing projects and imported audio keep their numbers.
 

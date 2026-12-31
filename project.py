@@ -10,8 +10,6 @@ from pathlib import Path
 import re
 import secrets
 import shutil
-import sqlite3
-from contextlib import closing
 import stat
 import string
 import subprocess
@@ -208,7 +206,27 @@ def unnumbered(name):
 
 def numbered_destination(projects, name, reserve=False):
     """Preview without writing. Serialize reservations across launcher processes."""
-    db = projects.parent / "Config" / "ProjectCounter.sqlite3"
+    config = projects.parent / "Config"
+    counter = config / "ProjectCounter.txt"
+
+    def next_number():
+        try:
+            value = counter.read_text(encoding="utf-8-sig").strip()
+        except FileNotFoundError:
+            legacy = config / "ProjectCounter.sqlite3"
+            if not legacy.exists():
+                return 1
+            # Read v1.1.0 once on upgrade. Only the text file is updated.
+            import sqlite3
+            from contextlib import closing
+            with closing(sqlite3.connect(legacy.as_uri() + "?mode=ro", uri=True)) as db:
+                row = db.execute("SELECT last FROM counter WHERE id=1").fetchone()
+            if not row or not isinstance(row[0], int) or row[0] < 1:
+                raise ValueError(f"Set {counter} to the last project number before continuing.")
+            return row[0] + 1
+        if not re.fullmatch(r"[0-9]+", value):
+            raise ValueError(f"Enter the last project number in {counter}, e.g. 0000.")
+        return int(value) + 1
 
     def destination(number):
         day, rest = name.split(" ", 1)
@@ -218,21 +236,29 @@ def numbered_destination(projects, name, reserve=False):
             raise FileExistsError(f"Project already exists: {name}")
         return projects / leaf
 
-    if not reserve and not db.exists():
-        return destination(1)
-    if reserve:
-        db.parent.mkdir(exist_ok=True)
-    uri = db.as_uri() + ("?mode=rwc" if reserve else "?mode=ro")
-    with closing(sqlite3.connect(uri, uri=True, timeout=15)) as conn:
-        if reserve:
-            conn.execute("BEGIN IMMEDIATE")
-            conn.execute("CREATE TABLE IF NOT EXISTS counter (id INTEGER PRIMARY KEY CHECK(id=1), last INTEGER NOT NULL CHECK(last>0))")
-        row = conn.execute("SELECT last FROM counter WHERE id=1").fetchone()
-        number = row[0] + 1 if row else 1
+    if not reserve:
+        return destination(next_number())
+    config.mkdir(exist_ok=True)
+    # Lock a stable file because saving replaces the text file atomically.
+    with (config / ".ProjectCounter.lock").open("a+b") as lock:
+        lock.seek(0)
+        if os.name == "nt":
+            import msvcrt
+            msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        number = next_number()
         dest = destination(number)
-        if reserve:
-            conn.execute("INSERT OR REPLACE INTO counter VALUES (1, ?)", (number,))
-            conn.commit()
+        with tempfile.NamedTemporaryFile(dir=config, delete=False) as tmp:
+            temp = Path(tmp.name)
+            tmp.write(f"{number:04d}\n".encode("ascii"))
+            tmp.flush()
+            os.fsync(tmp.fileno())
+        try:
+            temp.replace(counter)
+        finally:
+            temp.unlink(missing_ok=True)
         return dest
 
 

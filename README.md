@@ -22,4 +22,8 @@ See [the guide](START%20HERE.txt) for filename examples, version rules and comma
 
 New folders and FLPs use names like `2027-01-01 0001 adF22vfk prod demo`. Each new project, including a new version, takes the next number across all four modes in the same production root. Existing projects stay unchanged. Numbers expand beyond 9999.
 
-Back up `Config/ProjectCounter.sqlite3` with your projects. Losing this file resets the sequence. Deleting a project never lowers the counter. Previews and cancellations do not reserve numbers. A failed copy can leave a gap.
+Edit `Config/ProjectCounter.txt` in Notepad between launches. It stores the **last number used**. Set it to `0000` for project `0001` or `0041` for `0042`. The first project creates the file automatically. Back it up with your projects. Deleting it or lowering the value can reuse numbers.
+
+Upgrading from v1.1.0? Keep your existing production root and rerun **Install Shortcuts.cmd** if you installed desktop shortcuts. When the text file is absent, the launcher reads the old database and continues from its last number. It leaves the database unchanged. Use only the new launcher after upgrading.
+
+Deleting a project never lowers the counter. Previews and cancellations do not reserve numbers. A failed copy can leave a gap.
