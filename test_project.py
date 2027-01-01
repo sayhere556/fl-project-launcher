@@ -128,6 +128,14 @@ class Tests(unittest.TestCase):
         self.audio(self.loops, D+" 0004 Golden Hour V3 E Minor 120 BPM prod demo")
         self.assertIn(" Golden Hour V4 ",self.plan("lab").dest.name)
 
+    def test_numbered_title_bare_bpm(self):
+        stem = "2027-01-01 0641 new year same shit 152 F Minor prod sayhere"
+        parsed = p.parse_audio(stem, loop=True)
+        self.assertEqual(parsed.ident, "0641 new year same shit")
+        self.assertEqual(parsed.music, "F Minor 152 BPM")
+        self.assertEqual(parsed.prods, ("sayhere",))
+        self.assertEqual(parsed.render(), "2027-01-01 0641 new year same shit F Minor 152 BPM prod sayhere")
+
     def test_solo(self):
         plan = self.plan("solo","--id",I,"--date",D)
         self.assertEqual(plan.dest.name,FIRST+" prod demo")

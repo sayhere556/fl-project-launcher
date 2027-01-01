@@ -95,7 +95,9 @@ def metadata(body, legacy, loop):
     body = re.sub(r"(?i)(\b[A-G][#b♯♭]?\s*(?:major|minor|maj|min|m)\s+[+-]\d{2,3}(?:\.\d+)?)(?=\s|$)",
                   r"\g<1>c", body)
     bpm = LEGACY_TEMPO if legacy else TEMPO
-    patterns = [KEY + r"\s+" + bpm, bpm + r"\s+" + KEY, KEY, TEMPO]
+    # Producer exports commonly place a bare BPM immediately before the key.
+    bare_bpm = r"(?P<bpm>[0-9]+(?:\.[0-9]+)?)(?:\s*BPM)?"
+    patterns = [KEY + r"\s+" + bpm, bare_bpm + r"\s+" + KEY, KEY, TEMPO]
     fields = {}
     for pattern in patterns:
         m = re.fullmatch(r"(?:(?P<id>.+?)\s+)?" + pattern, body, re.I)
