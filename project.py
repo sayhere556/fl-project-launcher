@@ -97,7 +97,7 @@ def metadata(body, legacy, loop):
     bpm = LEGACY_TEMPO if legacy else TEMPO
     # Producer exports commonly place a bare BPM immediately before the key.
     bare_bpm = r"(?P<bpm>[0-9]+(?:\.[0-9]+)?)(?:\s*BPM)?"
-    patterns = [KEY + r"\s+" + bpm, bare_bpm + r"\s+" + KEY, KEY, TEMPO]
+    patterns = [bare_bpm + r"\s+" + KEY, KEY + r"\s+" + bpm, KEY, TEMPO]
     fields = {}
     for pattern in patterns:
         m = re.fullmatch(r"(?:(?P<id>.+?)\s+)?" + pattern, body, re.I)
@@ -106,16 +106,16 @@ def metadata(body, legacy, loop):
             body = fields["id"]
             break
     music = []
-    if fields.get("note"):
-        acc = {"♯":"#", "♭":"b", "B":"b"}.get(fields["acc"], fields["acc"])
-        q = "Major" if fields["quality"].lower() in {"maj","major"} else "Minor"
-        music += [fields["note"].upper() + acc, q, fields["cents"].lower()]
     if fields.get("bpm"):
         if not fields["bpm"].strip("0."):
             raise ValueError("BPM must be positive.")
         music += [fields["bpm"], "BPM"]
+    if fields.get("note"):
+        acc = {"♯":"#", "♭":"b", "B":"b"}.get(fields["acc"], fields["acc"])
+        q = "Major" if fields["quality"].lower() in {"maj","major"} else "Minor"
+        music += [fields["note"].upper() + acc, q, fields["cents"].lower()]
     if loop and not (fields.get("note") and fields.get("bpm")):
-        raise ValueError("Loop needs a note, Major/Minor and BPM, e.g. E Major -50c 155 BPM.")
+        raise ValueError("Loop needs BPM and a key, e.g. 155 BPM E Major -50c.")
     version = ""
     m = re.fullmatch(r"(.+?)\s+(V(?:\d+|X))", body, re.I)
     if m:

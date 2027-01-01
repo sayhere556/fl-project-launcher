@@ -78,10 +78,10 @@ Project examples
   2027-01-01 0004 Open Window vox demo self prod
 
 Imports preserve the source date, ID/title, version, credits and musical
-metadata. A loop needs a key and BPM. Use signed cents after the key.
-  2027-01-01 adF22vfk VX E Major -50c 155 BPM prod guest.wav
-  2027-01-01 adF22vfk 155 BPM E Major prod demo + guest.wav
-  2027-01-01 guest - adF22vfk 155 E Major.wav
+metadata. A loop needs BPM and a key. The audio naming order is BPM, key, then signed detune in cents. Older key-first names are accepted and normalized on import.
+  2027-01-01 0641 New Year VX 152 BPM F Minor -50c prod demo.wav
+  2027-01-01 0642 Night Shift 155 BPM E Major prod demo + guest.wav
+  2027-01-01 0643 Soft Focus 152 BPM F Minor -50c prod guest.wav
 New projects omit musical metadata. No pitch, BPM or audio processing occurs.
 For old filenames without + separators, spaces separate producer aliases.
 Use + or commas in the picker to separate people. Spaces within a name work.
