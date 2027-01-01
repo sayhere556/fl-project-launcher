@@ -29,7 +29,7 @@ The launcher randomly chooses among the least-used titles in your Projects folde
 
 Copy one local audio file in Explorer with **Ctrl+C** or **Copy as path**, then launch Collab, Vocals or Self Prod. The EXE automatically copies supported audio from the clipboard, leaving the original in place. Until you copy something else, the same audio can be imported again. Enable **Ask before importing clipboard audio** in Settings for a confirmation prompt. **Yes** copies the file and preserves the original. **No** checks the optional folder instead. **Cancel** stops the launch. Disable **Check clipboard first** in Settings to skip clipboard checks. Solo Beat never reads the clipboard.
 
-For example, `night sky 149 BPM Gb Minor -50c prod guest + duo.mp3` works without renaming. An omitted date defaults to today. Signed two- or three-digit offsets after a key are treated as cents. Use an explicit suffix for smaller offsets like `+2c`. Loops require key, BPM and producer credits.
+For example, `night sky 149 Gb Minor -50c prod guest + duo.mp3` works without renaming. An omitted date defaults to today. Signed two- or three-digit offsets after a key are treated as cents. Use an explicit suffix for smaller offsets like `+2c`. Loops require key, BPM and producer credits.
 
 **Folder fallback** uses the newest supported file in Loops for Collab or Instrumentals for recording. Create these folders only if you want queues. With neither input, use the normal picker or Self Prod template. Uncheck **Keep original audio from intake folders** to move queued files after verification. Source scripts move folder imports by default unless given `--keep-source`. Use `--clipboard` for an explicit clipboard import, `--skip-import` to bypass both inputs, or `--template` to override the template for one launch.
 
@@ -66,8 +66,10 @@ Deleting a project never lowers the counter. Previews and cancellations do not r
 
 ## Audio naming schema
 
-Use `YYYY-MM-DD NNNN Title BPM_NUMBER BPM Key Major|Minor [signed cents] prod Producer`.
+Use `YYYY-MM-DD NNNN Title TempoNumber Key Major|Minor [signed cents] prod Producer`.
 
-Example `2027-01-01 0641 new year same shit 152 BPM F Minor -50c prod demo.wav`.
+Example `2027-01-01 0641 new year same shit 152 F Minor -50c prod demo.wav`.
 
-The counter and detune are optional for imported audio. Detune follows the key. Use `+25c` or `-50c` for cents. Omit it for concert pitch. The launcher accepts older key-first files and writes BPM, key, detune in that order. Producer credits can be joined with ` + `. Project folders omit musical metadata.
+The counter and detune are optional for imported audio. Detune follows the key. Use `+25c` or `-50c` for cents. Omit it for concert pitch. The launcher accepts older key-first files and writes tempo number, key, detune in that order. Producer credits can be joined with ` + `. Project folders omit musical metadata.
+
+The tempo number appears without the literal BPM label in filenames. Older files with BPM are accepted and normalized on import.

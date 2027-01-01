@@ -109,13 +109,13 @@ def metadata(body, legacy, loop):
     if fields.get("bpm"):
         if not fields["bpm"].strip("0."):
             raise ValueError("BPM must be positive.")
-        music += [fields["bpm"], "BPM"]
+        music.append(fields["bpm"])
     if fields.get("note"):
         acc = {"♯":"#", "♭":"b", "B":"b"}.get(fields["acc"], fields["acc"])
         q = "Major" if fields["quality"].lower() in {"maj","major"} else "Minor"
         music += [fields["note"].upper() + acc, q, fields["cents"].lower()]
     if loop and not (fields.get("note") and fields.get("bpm")):
-        raise ValueError("Loop needs BPM and a key, e.g. 155 BPM E Major -50c.")
+        raise ValueError("Loop needs tempo and a key, e.g. 155 E Major -50c.")
     version = ""
     m = re.fullmatch(r"(.+?)\s+(V(?:\d+|X))", body, re.I)
     if m:

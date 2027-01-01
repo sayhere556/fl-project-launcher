@@ -56,7 +56,7 @@ class Tests(unittest.TestCase):
         with patch.object(p, "clipboard_paths", return_value=[f'"{src}"']):
             plan = self.plan("lab", "--clipboard")
         self.assertTrue(plan.dest.name.endswith("prod demo + guest + duo"))
-        self.assertIn("149 BPM Gb Minor -50c", plan.relative.name)
+        self.assertIn("149 Gb Minor -50c", plan.relative.name)
         self.check(plan, b"-lab")
         self.assertEqual(src.read_bytes(), (plan.dest/plan.relative).read_bytes())
 
@@ -132,9 +132,9 @@ class Tests(unittest.TestCase):
         stem = "2027-01-01 0641 new year same shit 152 F Minor prod sayhere"
         parsed = p.parse_audio(stem, loop=True)
         self.assertEqual(parsed.ident, "0641 new year same shit")
-        self.assertEqual(parsed.music, "152 BPM F Minor")
+        self.assertEqual(parsed.music, "152 F Minor")
         self.assertEqual(parsed.prods, ("sayhere",))
-        self.assertEqual(parsed.render(), "2027-01-01 0641 new year same shit 152 BPM F Minor prod sayhere")
+        self.assertEqual(parsed.render(), "2027-01-01 0641 new year same shit 152 F Minor prod sayhere")
 
     def test_solo(self):
         plan = self.plan("solo","--id",I,"--date",D)
@@ -164,7 +164,7 @@ class Tests(unittest.TestCase):
         self.assertTrue(plan.dest.name.endswith(" vox Client + Other prod demo + guest"))
         self.check(plan,b"-rec")
         self.assertFalse(src.exists())
-        self.assertEqual((plan.dest/"Instrumentals"/(BASE+" 155 BPM E Major prod demo + guest.MP3")).read_bytes(),AUDIO)
+        self.assertEqual((plan.dest/"Instrumentals"/(BASE+" 155 E Major prod demo + guest.MP3")).read_bytes(),AUDIO)
     def test_self(self):
         plan = self.plan("self")
         self.assertTrue(plan.dest.name.endswith(" vox demo self prod"))
@@ -208,16 +208,16 @@ class Tests(unittest.TestCase):
         plan=self.plan("lab","--keep-source")
         self.assertEqual(plan.dest.name,FIRST+" V2 prod demo")
         self.check(plan,b"-lab")
-        self.assertEqual((plan.dest/"loops"/(BASE+" 155 BPM A# Minor +200c prod demo.wav")).read_bytes(),AUDIO)
+        self.assertEqual((plan.dest/"loops"/(BASE+" 155 A# Minor +200c prod demo.wav")).read_bytes(),AUDIO)
         self.assertTrue(src.exists())
     def test_legacy_no_id(self):
         self.audio(self.loops,D+" musician - 155 E Major")
         plan=self.plan("lab")
         self.assertIn(plan.dest.name.split(" 0001 ")[1].split(" prod ")[0], plan.relative.name)
-        self.assertRegex(plan.relative.name,r"^2027-01-01 .+ 155 BPM E Major prod musician.wav$")
+        self.assertRegex(plan.relative.name,r"^2027-01-01 .+ 155 E Major prod musician.wav$")
     def test_legacy_title(self):
-        a=p.parse_audio(D+" Bumping 140 BPM E Major prod demo")
-        self.assertEqual(a.render(),D+" Bumping 140 BPM E Major prod demo")
+        a=p.parse_audio(D+" Bumping 140 E Major prod demo")
+        self.assertEqual(a.render(),D+" Bumping 140 E Major prod demo")
     def test_roundtrip(self):
         for suffix in [" V2 E Major +200c 150 BPM prod A + B"," VX C# Minor -25.5c 122.5 BPM prod Two Words"," vox demo self prod"," vox Artist prod Alias"," V25 prod demo"]:
             with self.subTest(suffix=suffix):
