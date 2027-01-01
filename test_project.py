@@ -50,13 +50,91 @@ class Tests(unittest.TestCase):
         self.assertEqual(plan.flp.read_bytes(),b"FLhd"+template_bytes)
         self.assertEqual((plan.dest/(plan.dest.name+" assets")/(plan.dest.name+".txt")).read_text(),"untouched")
 
+    def test_clipboard_without_intake(self):
+        self.loops.rmdir()
+        src = self.audio(self.root, "night sky 149 BPM Gb Minor -50 prod guest + duo", ".mp3")
+        with patch.object(p, "clipboard_paths", return_value=[f'"{src}"']):
+            plan = self.plan("lab", "--clipboard")
+        self.assertTrue(plan.dest.name.endswith("prod demo + guest + duo"))
+        self.assertIn("Gb Minor -50c 149 BPM", plan.relative.name)
+        self.check(plan, b"-lab")
+        self.assertEqual(src.read_bytes(), (plan.dest/plan.relative).read_bytes())
+
+    def test_clipboard_first_leaves_queue(self):
+        queued = self.audio(self.inst)
+        src = self.audio(self.root, "new beat prod demo")
+        args = self.args("vox", "--artist", "demo")
+        args.clipboard_first = True
+        with patch.object(p, "clipboard_paths", return_value=[str(src)]):
+            plan = p.make_plan(args, None)
+        self.assertTrue(plan.dest.name.endswith("vox demo self prod"))
+        self.check(plan, b"-demo")
+        self.assertTrue(src.exists() and queued.exists())
+
+    def test_ignore_non_audio_clipboard(self):
+        src = self.audio(self.loops)
+        args = self.args("lab")
+        args.clipboard_first = True
+        with patch.object(p, "clipboard_paths", return_value=["some text"]):
+            plan = p.make_plan(args, None)
+        self.assertEqual(plan.source, src)
+        self.assertTrue(plan.consume)
+
+    def test_bad_clipboard(self):
+        src = self.audio(self.root)
+        for lines in [[], [str(src), str(src)], [str(self.root/"missing.wav")]]:
+            with patch.object(p, "clipboard_paths", return_value=lines), self.assertRaises(ValueError):
+                self.plan("lab","--clipboard")
+        self.assertFalse((self.config/"ProjectCounter.txt").exists())
+
+    def test_optional_inboxes(self):
+        self.inst.rmdir()
+        self.loops.rmdir()
+        for mode in ("lab","vox"):
+            self.assertIsNone(self.plan(mode,"--artist","Guest").source)
+
+    def test_file_override(self):
+        src = self.root/"Custom.flp"
+        src.write_bytes(b"single")
+        plan = self.plan("solo", "--template", str(src))
+        p.create(plan)
+        self.assertEqual(list(plan.dest.iterdir()), [plan.flp])
+        self.assertEqual(plan.flp.read_bytes(), b"single")
+
+    def test_self_template_override(self):
+        self.audio(self.inst, BASE+" prod demo")
+        args = self.args("vox", "--artist", "demo")
+        args.templates = {"self": str(self.lab), "vox": str(self.solo)}
+        self.check(p.make_plan(args, None), b"-lab")
+
+    def test_custom_titles(self):
+        bank = self.root / "WordBank.txt"
+        bank.write_text("# ignored\nGolden Hour\n", encoding="utf-8-sig")
+        args = self.args("solo", "--date", D)
+        args.word_bank = bank
+        first = p.make_plan(args, None)
+        self.assertEqual(first.dest.name, D+" 0001 Golden Hour prod demo")
+        p.create(first)
+        second = p.make_plan(args, None)
+        self.assertEqual(second.dest.name, D+" 0002 Golden Hour prod demo")
+        bank.write_text("Golden Hour\nFirst Light")
+        self.assertIn(" First Light ", p.make_plan(args, None).dest.name)
+        bank.write_text("# empty")
+        with self.assertRaises(ValueError):
+            p.make_plan(args, None)
+
+    def test_named_version(self):
+        (self.projects/(D+" 0004 Golden Hour V3 prod demo")).mkdir()
+        self.audio(self.loops, D+" 0004 Golden Hour V3 E Minor 120 BPM prod demo")
+        self.assertIn(" Golden Hour V4 ",self.plan("lab").dest.name)
+
     def test_solo(self):
         plan = self.plan("solo","--id",I,"--date",D)
         self.assertEqual(plan.dest.name,FIRST+" prod demo")
         self.check(plan,b"")
         self.assertTrue((self.solo/"year-month-date.flp").exists())
-    def test_random_id(self):
-        self.assertRegex(self.plan("flp").dest.name,r"^\d{4}-\d\d-\d\d 0001 [a-zA-Z0-9]{8} prod demo$")
+    def test_random_title(self):
+        self.assertRegex(self.plan("flp").dest.name,r"^\d{4}-\d\d-\d\d 0001 [A-Za-z ]+ prod demo$")
     def test_collab_manual(self):
         plan = self.plan("collab","--artist","$um1 + Ben, bEn + DEMO")
         self.assertTrue(plan.dest.name.endswith(" prod demo + $um1 + Ben"))
@@ -107,7 +185,7 @@ class Tests(unittest.TestCase):
         os.utime(other,(1,1))
         src=self.audio(self.loops)
         plan=self.plan("lab","--date","2027-10-31")
-        self.assertEqual(plan.dest.name,f"2027-10-31 0001 {I} prod demo + guest")
+        self.assertRegex(plan.dest.name, r"^2027-10-31 0001 .+ prod demo [+] guest$")
         self.check(plan,b"-lab")
         self.assertFalse(src.exists())
         self.assertTrue(other.exists())
@@ -127,8 +205,8 @@ class Tests(unittest.TestCase):
     def test_legacy_no_id(self):
         self.audio(self.loops,D+" musician - 155 E Major")
         plan=self.plan("lab")
-        self.assertEqual(plan.dest.name.split()[2],plan.relative.name.split()[1])
-        self.assertRegex(plan.relative.name,r"^2027-01-01 [a-zA-Z0-9]{8} E Major 155 BPM prod musician.wav$")
+        self.assertIn(plan.dest.name.split(" 0001 ")[1].split(" prod ")[0], plan.relative.name)
+        self.assertRegex(plan.relative.name,r"^2027-01-01 .+ E Major 155 BPM prod musician.wav$")
     def test_legacy_title(self):
         a=p.parse_audio(D+" Bumping 140 BPM E Major prod demo")
         self.assertEqual(a.render(),D+" Bumping E Major 140 BPM prod demo")
@@ -138,7 +216,7 @@ class Tests(unittest.TestCase):
                 self.assertEqual(p.parse_audio(BASE+suffix).render(),BASE+suffix)
     def test_no_substring(self):
         self.audio(self.loops,BASE+" E Major 110 BPM prod demo2")
-        self.assertTrue(self.plan("lab").dest.name.endswith(I+" prod demo + demo2"))
+        self.assertTrue(self.plan("lab").dest.name.endswith(" prod demo + demo2"))
     def test_explicit_audio_is_copy(self):
         src=self.audio(self.root)
         self.check(self.plan("lab","--audio",str(src)),b"-lab")

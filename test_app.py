@@ -12,6 +12,11 @@ class DesktopTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name) / "Studio"
         self.settings = Path(tmp.name) / "local" / "settings.json"
+        for key, val in [("LOCAL", Path(tmp.name)), ("HOME", self.settings.parent),
+                         ("WORD_BANK", self.settings.parent / "WordBank.txt")]:
+            override = patch.object(app, key, val)
+            override.start()
+            self.addCleanup(override.stop)
         target = patch.object(app, "SETTINGS", self.settings)
         target.start()
         self.addCleanup(target.stop)

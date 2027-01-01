@@ -11,7 +11,7 @@ import re
 import secrets
 import shutil
 import stat
-import string
+from collections import Counter
 import subprocess
 import sys
 import tempfile
@@ -91,6 +91,9 @@ class Name:
         return check_leaf(" ".join(filter(None, parts)))
 
 def metadata(body, legacy, loop):
+    # Some exports omit the cents suffix immediately after a key.
+    body = re.sub(r"(?i)(\b[A-G][#b♯♭]?\s*(?:major|minor|maj|min|m)\s+[+-]\d{2,3}(?:\.\d+)?)(?=\s|$)",
+                  r"\g<1>c", body)
     bpm = LEGACY_TEMPO if legacy else TEMPO
     patterns = [KEY + r"\s+" + bpm, bpm + r"\s+" + KEY, KEY, TEMPO]
     fields = {}
@@ -123,9 +126,12 @@ def metadata(body, legacy, loop):
 
 def parse_audio(stem, loop=False):
     m = re.fullmatch(r"(\d{4}-\d{2}-\d{2})\s+(.+)", stem.strip())
-    if not m:
-        raise ValueError(f"Audio filename needs a YYYY-MM-DD date: {stem}")
-    day, body = date_value(m[1]), m[2]
+    if m:
+        day, body = date_value(m[1]), m[2]
+    else:
+        if re.match(r"\d{4}-\d", stem.strip()):
+            raise ValueError("Use YYYY-MM-DD for dates.")
+        day, body = dt.date.today().isoformat(), stem.strip()
     vocalists, selfprod, legacy = (), False, False
     if re.search(r"\s+vox\s+", body, re.I):
         body, suffix = re.split(r"\s+vox\s+", body, maxsplit=1, flags=re.I)
@@ -150,18 +156,36 @@ def parse_audio(stem, loop=False):
     ident, version, music = metadata(body.strip(), legacy, loop)
     return Name(day, ident, version, music, vocalists, prods, selfprod)
 
-def new_id(projects):
-    taken = {s.casefold() for p in projects.iterdir() for s in p.name.split() if ID.fullmatch(s)}
-    while True:
-        result = "".join(secrets.choice(string.ascii_letters + string.digits) for _ in range(8))
-        if result.casefold() not in taken:
-            return result
+def new_title(projects, bank):
+    choices = {}
+    for line in bank.read_text(encoding="utf-8-sig").splitlines():
+        title = " ".join(line.split())
+        if not title or title.startswith(("#", ";")):
+            continue
+        try:
+            check_leaf(title)
+            if (len(title) > 72 or re.search(r"(?i)(?:^| )(?:prod|vox|V\d+|VX|BPM)(?: |$)", title)
+                    or re.match(r"^\d{4,} ", title)):
+                continue
+        except ValueError:
+            continue
+        choices.setdefault(title.casefold(), title)
+    if not choices:
+        raise ValueError(f"Add a valid title to {bank}, one per line. Example: Golden Hour")
+    counts = Counter()
+    for path in projects.iterdir():
+        match = re.match(r"^\d{4}-\d\d-\d\d (.+?)(?: V(?:\d+|X))? (?:prod|vox) ", unnumbered(path.name), re.I)
+        if match:
+            counts[match[1].casefold()] += 1
+    least = min(counts[key] for key in choices)
+    return secrets.choice([title for key, title in choices.items() if counts[key] == least])
+
 
 def next_version(projects, day, ident, incoming):
     def number(v):
         return int(v[1:]) if v and v[1:].isdigit() else 1
     n = max(1, number(incoming))
-    pat = re.compile(rf"{day} (?:.+? - )?{re.escape(ident)}(?: (V\d+))?(?: |$)", re.I)
+    pat = re.compile(rf"{day} (?:.+? - )?{re.escape(ident)}(?: (V\d+))?(?= (?:prod|vox) |$)", re.I)
     for folder in projects.iterdir():
         m = pat.match(unnumbered(folder.name))
         if m and folder.is_dir():
@@ -188,23 +212,105 @@ def directory(path):
         raise ValueError(f"Folder missing: {path}")
     return path
 
+def clipboard_paths():
+    """Read Windows file drops or plain paths. Never clear or write the clipboard."""
+    if os.name != "nt":
+        return []
+    from ctypes import c_void_p, c_uint, c_wchar_p
+    import time
+    user = ctypes.windll.user32
+    get = user.GetClipboardData
+    get.argtypes, get.restype = [c_uint], c_void_p
+    for _ in range(10):
+        if user.OpenClipboard(None):
+            break
+        time.sleep(.03)
+    else:
+        raise OSError("Clipboard is busy. Try again or disable clipboard imports in Settings.")
+    try:
+        if user.IsClipboardFormatAvailable(15):  # CF_HDROP
+            handle = get(15)
+            if not handle:
+                raise OSError("Cannot read copied files. Copy the audio again.")
+            query = ctypes.windll.shell32.DragQueryFileW
+            query.argtypes = [c_void_p, c_uint, c_wchar_p, c_uint]
+            count = query(handle, 0xffffffff, None, 0)
+            if count > 100:
+                raise ValueError("Copy just one audio file.")
+            paths = []
+            for i in range(count):
+                buf = ctypes.create_unicode_buffer(query(handle, i, None, 0) + 1)
+                query(handle, i, buf, len(buf))
+                paths.append(buf.value)
+            return paths
+        if user.IsClipboardFormatAvailable(13):  # CF_UNICODETEXT
+            kernel = ctypes.windll.kernel32
+            kernel.GlobalLock.argtypes = kernel.GlobalUnlock.argtypes = [c_void_p]
+            kernel.GlobalLock.restype = c_void_p
+            kernel.GlobalSize.argtypes = [c_void_p]
+            kernel.GlobalSize.restype = ctypes.c_size_t
+            handle = get(13)
+            if not handle or kernel.GlobalSize(handle) > 131072:
+                return []
+            address = kernel.GlobalLock(handle)
+            if address:
+                try:
+                    raw = ctypes.string_at(address, kernel.GlobalSize(handle))
+                    return raw.decode("utf-16-le", errors="replace").split("\0", 1)[0].splitlines()
+                finally:
+                    kernel.GlobalUnlock(handle)
+        return []
+    finally:
+        user.CloseClipboard()
+
+
+def clipboard_audio():
+    candidates = []
+    for line in clipboard_paths():
+        path = Path(line.strip().strip('"'))
+        if path.is_absolute() and path.suffix.lower() in EXT:
+            candidates.append(path)
+    if len(candidates) > 1:
+        raise ValueError("Copy only one audio file at a time.")
+    if candidates and str(candidates[0]).startswith("\\\\"):
+        raise ValueError("Copy the audio to a local folder first.")
+    return candidates[0] if candidates else None
+
+
 def intake(args, inbox):
     if args.skip_import:
         return None
+    if not args.audio and (args.clipboard or getattr(args, "clipboard_first", False)):
+        copied = clipboard_audio()
+        if args.clipboard and not copied:
+            raise ValueError("Copy one audio file in Explorer or copy its full path.")
+        if copied and getattr(args, "confirm_clipboard", False) and not args.clipboard and args.gui and not args.dry_run:
+            answer = ctypes.windll.user32.MessageBoxW(None,
+                f"Copy this file into the project?\n\n{copied}\n\n"
+                "Yes copies it and keeps the original.\nNo skips the clipboard and checks the intake folder.\n"
+                "Cancel stops the launch.", "Clipboard audio", 0x40000 | 0x20 | 3)
+            if answer not in (6, 7):
+                raise Cancelled()
+            if answer == 7:
+                copied = None
+        if copied:
+            args.audio = copied
     if args.audio:
         source = Path(args.audio).absolute()
     else:
+        if not inbox.exists():
+            return None
         source = max((p for p in directory(inbox).iterdir() if p.is_file() and p.suffix.lower() in EXT),
                      key=lambda p: (p.stat().st_mtime_ns, p.name.casefold()), default=None)
-    if source and (linked(source) or not source.is_file() or source.suffix.lower() not in EXT):
+    if source and (not source.is_file() or linked(source) or source.suffix.lower() not in EXT):
         raise ValueError(f"Expected a regular supported audio file: {source}")
     return source
 
 def unnumbered(name):
-    return re.sub(r"^(\d{4}-\d{2}-\d{2}) [0-9]{4,} (?=[A-Za-z0-9]{8} )", r"\1 ", name)
+    return re.sub(r"^(\d{4}-\d{2}-\d{2}) [0-9]{4,} ", r"\1 ", name)
 
 
-def numbered_destination(projects, name, reserve=False):
+def numbered_destination(projects, name, reserve=False, automatic=False):
     """Preview without writing. Serialize reservations across launcher processes."""
     config = projects.parent / "Config"
     counter = config / "ProjectCounter.txt"
@@ -232,7 +338,7 @@ def numbered_destination(projects, name, reserve=False):
         day, rest = name.split(" ", 1)
         leaf = f"{day} {number:04d} {rest}"
         check_leaf(leaf + ".flp")
-        if any(same(unnumbered(p.name), name) for p in projects.iterdir()):
+        if not automatic and any(same(unnumbered(p.name), name) for p in projects.iterdir()):
             raise FileExistsError(f"Project already exists: {name}")
         return projects / leaf
 
@@ -269,6 +375,7 @@ class Plan:
     source: Path | None
     relative: Path | None
     consume: bool
+    automatic: bool = False
 
     @property
     def flp(self):
@@ -288,6 +395,7 @@ def make_plan(args, pick):
     mode = args.mode
     alias, = unique([args.producer])
     day = date_value(args.date or dt.date.today().isoformat())
+    bank = getattr(args, "word_bank", HERE / "WordBank.txt")
     ident, ver = args.id, args.version.upper()
     if ident and not ID.fullmatch(ident):
         raise ValueError("Project ID must be 8 letters/digits.")
@@ -296,7 +404,7 @@ def make_plan(args, pick):
     source = relative = parsed = None
     template = templates / TOKEN
     if mode == "solo":
-        if people or args.audio:
+        if people or args.audio or args.clipboard:
             raise ValueError("Use Collab for extra producers or a loop.")
     else:
         is_lab = mode == "lab"
@@ -307,18 +415,17 @@ def make_plan(args, pick):
             except ValueError as exc:
                 raise ValueError(f"{source.name}\n{exc}") from exc
             if not parsed.ident:
-                parsed = replace(parsed, ident=new_id(projects))
+                ident = ident or new_title(projects, bank)
+                parsed = replace(parsed, ident=ident)
             relative = Path("loops" if is_lab else "Instrumentals") / check_leaf(parsed.render()+source.suffix)
         if is_lab:
             template = templates / (TOKEN + "-lab")
             if parsed:
                 prods = unique((alias, *parsed.prods, *people))
-                loop_id = re.sub(r"^[0-9]{4,} (?=[A-Za-z0-9]{8}$)", "", parsed.ident)
-                if not ident and ID.fullmatch(loop_id):
-                    ident = loop_id
                 if any(same(n, alias) for n in parsed.prods):
                     day = args.date or parsed.day
-                    ident = ident or new_id(projects)
+                    # Preserve continuity for versions of the producer's own work.
+                    ident = ident or re.sub(r"^[0-9]{4,} ", "", parsed.ident)
                     ver = ver or next_version(projects, day, ident, parsed.version)
             else:
                 if not people:
@@ -344,16 +451,27 @@ def make_plan(args, pick):
             dirs = {d.name.casefold():d for d in templates.iterdir() if d.is_dir()}
             template = next((dirs[n] for a in vox if (n := f"{TOKEN}-{a}".casefold()) in dirs),
                             templates / (TOKEN + "-rec"))
-    name = Name(day, ident or new_id(projects), ver, "", vox, prods, selfprod).render()
-    dest = numbered_destination(projects, name)
+    automatic = not args.id and not (mode == "lab" and parsed and any(same(n, alias) for n in parsed.prods))
+    name = Name(day, ident or new_title(projects, bank), ver, "", vox, prods, selfprod).render()
+    dest = numbered_destination(projects, name, automatic=automatic)
     consume = bool(source and not args.audio and not args.keep_source)
     if consume and any(source.resolve().is_relative_to(x.resolve()) for x in (projects,templates)):
         consume = False
-    return Plan(dest, directory(template), source, relative, consume)
+    choices = getattr(args, "templates", {})
+    override = args.template or (choices.get("self") if selfprod else None) or choices.get(mode)
+    if override:
+        template = Path(override).expanduser().resolve()
+        if template.is_file() and template.suffix.lower() == ".flp":
+            return Plan(dest, template, source, relative, consume, automatic)
+        if projects.resolve().is_relative_to(template):
+            raise ValueError("Choose a dedicated template folder, not the projects library.")
+    return Plan(dest, directory(template), source, relative, consume, automatic)
 
 def layout(plan):
     """Build the whole copy map first, including renamed directories and nested FLPs."""
     tpl = plan.template
+    if tpl.is_file():
+        return [(tpl, Path(plan.flp.name))]
     pattern = re.compile(rf"{re.escape(tpl.name)}|{TOKEN}", re.I)
     def renamed(path):
         return Path(*(check_leaf(pattern.sub(lambda _:plan.dest.name, x)) for x in path.relative_to(tpl).parts))
@@ -402,7 +520,7 @@ def create(plan, dry=False):
     mapped = layout(plan)
     if dry:
         return plan.summary() + "\nPreview only. Nothing changed."
-    reserved = numbered_destination(plan.dest.parent, unnumbered(plan.dest.name), reserve=True)
+    reserved = numbered_destination(plan.dest.parent, unnumbered(plan.dest.name), reserve=True, automatic=plan.automatic)
     if reserved != plan.dest:
         plan.dest = reserved
         mapped = layout(plan)
@@ -584,7 +702,9 @@ def install():
         dests.append((key,label,args,path))
     with tempfile.TemporaryDirectory(dir=home) as td:
         tmp = Path(td)
-        for fname in ["project.py",*(f"{key}.ico" for key in MODES)]:
+        for fname in ["project.py","WordBank.txt",*(f"{key}.ico" for key in MODES)]:
+            if fname == "WordBank.txt" and (home/fname).exists():
+                continue
             if (HERE/fname).is_file():
                 shutil.copyfile(HERE/fname,tmp/fname)
                 (tmp/fname).replace(home/fname)
@@ -607,12 +727,14 @@ def arguments(argv=None):
     p.add_argument("mode", nargs="?", type=str.lower, choices=[*MODES,*ALIASES,"install","test"])
     p.add_argument("--root", type=Path, default=DEFAULT_ROOT)
     p.add_argument("--producer", default=DEFAULT_PRODUCER)
+    p.add_argument("--template", type=Path)
     p.add_argument("--artist","--artists", action="append",default=[], help="Repeat or separate names with + or commas.")
     p.add_argument("--id",default="")
     p.add_argument("--date",default="")
     p.add_argument("--version",default="")
     group = p.add_mutually_exclusive_group()
     group.add_argument("--audio",type=Path)
+    group.add_argument("--clipboard", action="store_true")
     group.add_argument("--skip-import",action="store_true")
     for opt in ("keep-source","dry-run","no-launch","console","gui"):
         p.add_argument("--"+opt,action="store_true")

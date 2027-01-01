@@ -43,7 +43,17 @@ DEFAULT_PRODUCER near the top of project.py, then rerun Install Shortcuts.cmd.
 
 IMPORT BEHAVIOR
 
-Automatic imports MOVE the newest supported file by modification time from
+The EXE checks the clipboard first by default. Copy one local audio file or
+its full path. It copies without removing the original. Enable the optional
+confirmation in Settings to choose folder fallback. Loops and Instrumentals are optional. For source scripts,
+use --clipboard explicitly. If no date is supplied, today is used. Signed
+offsets like -50 after a key are read as cents. Example:
+  night sky 149 BPM Gb Minor -50 prod guest + duo.mp3
+
+EXE Settings > Choose templates allows an FLP or dedicated asset folder
+per mode. Apply and save. Source scripts accept --template PATH.
+
+Source-script folder imports MOVE the newest supported file by modification time from
 the top of the relevant intake folder, including when using a Desktop shortcut.
 The launcher verifies the audio copy and publishes the project before removing
 the source. Keep unrelated audio outside those folders. If a file fails to
@@ -51,7 +61,7 @@ parse, the project stops. Use --skip-import to bypass the queue or --keep-source
 to leave the original. An explicit --audio path always copies.
 Supported extensions: wav, mp3, aif, aiff, flac and m4a.
 
-Project numbers start at 0001 before the ID and increase across all modes.
+Project numbers start at 0001 before the title and increase across all modes.
 On upgrade from v1.1.0, keep the same root and update your shortcuts.
 If no text file exists, the launcher reads the old database and continues
 numbering. The first project writes the text file. Stop using old launchers.
@@ -62,10 +72,10 @@ does not free numbers. Previews and cancellations reserve nothing. A failed
 copy can leave a gap. Existing projects and imported audio keep their numbers.
 
 Project examples
-  2027-01-01 0001 adF22vfk prod demo
-  2027-01-01 0002 adF22vfk V5 prod demo + guest
-  2027-01-01 0003 adF22vfk vox Client prod demo + guest
-  2027-01-01 0004 adF22vfk vox demo self prod
+  2027-01-01 0001 Golden Hour prod demo
+  2027-01-01 0002 Night Shift V5 prod demo + guest
+  2027-01-01 0003 Soft Focus vox Client prod demo + guest
+  2027-01-01 0004 Open Window vox demo self prod
 
 Imports preserve the source date, ID/title, version, credits and musical
 metadata. A loop needs a key and BPM. Use signed cents after the key.
@@ -76,13 +86,14 @@ New projects omit musical metadata. No pitch, BPM or audio processing occurs.
 For old filenames without + separators, spaces separate producer aliases.
 Use + or commas in the picker to separate people. Spaces within a name work.
 
-New IDs are eight mixed-case letters/digits. Collab reuses a valid loop ID.
+New titles come from WordBank.txt, one title per line. Edit it in Settings
+or next to project.py for the source scripts. Own loops keep their title.
 A loop that credits you keeps its original date and advances to the next
 numeric version, starting at V2 and considering versions in Projects. VX is
 an alternate label, ignored in numeric comparisons. Use --version VX to
-override. External loops start a new beat dated today. Vox makes a fresh ID
+override. External loops start a new beat dated today. Vox picks a title
 and omits producer credits when no beat is queued. Self Prod explicitly
-credits you in both roles. Duplicate project names are refused.
+credits you in both roles. Counters distinguish repeated titles.
 
 COMMAND LINE (from the extracted directory)
   py -3 project.py solo --dry-run
